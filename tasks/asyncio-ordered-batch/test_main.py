@@ -112,23 +112,34 @@ def test_06():
     async def scenario():
         started = 0
         all_started = asyncio.Event()
-        allow_finish = asyncio.Event()
+        allow_cleanup = asyncio.Event()
+        slow_cleanup_started = asyncio.Event()
+        cleanup_done = []
 
         async def work(item):
             nonlocal started
             started += 1
-            if started == 3:
+            if started == 2:
                 all_started.set()
-            await allow_finish.wait()
-            return item
+            try:
+                await asyncio.Event().wait()
+            finally:
+                if item == 2:
+                    slow_cleanup_started.set()
+                    await allow_cleanup.wait()
+                cleanup_done.append(item)
 
-        batch = asyncio.create_task(run_batch([1, 2, 3], work))
+        batch = asyncio.create_task(run_batch([1, 2], work))
         await all_started.wait()
         batch.cancel()
+
+        await slow_cleanup_started.wait()
+        allow_cleanup.set()
 
         with pytest.raises(asyncio.CancelledError):
             await batch
 
+        assert sorted(cleanup_done) == [1, 2]
         leftover = [task for task in asyncio.all_tasks() if task is not asyncio.current_task()]
         assert leftover == []
 

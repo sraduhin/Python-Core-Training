@@ -20,6 +20,7 @@ async def run_batch(
         return list(await asyncio.gather(*tasks))
     except asyncio.CancelledError:
         for task in tasks:
-            task.cancel()
+            if not task.done() and task.cancelling() == 0:
+                task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         raise
