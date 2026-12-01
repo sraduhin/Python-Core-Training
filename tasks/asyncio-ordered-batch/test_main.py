@@ -53,21 +53,32 @@ def test_03():
 
     async def scenario():
         started = 0
+        all_started = asyncio.Event()
+        allow_finish = {item: asyncio.Event() for item in (1, 2, 3)}
+        finished = {item: asyncio.Event() for item in (1, 2, 3)}
         finish_order = []
 
         async def work(item):
             nonlocal started
             started += 1
-            await asyncio.sleep(3 - started)
+            if started == 3:
+                all_started.set()
+            await allow_finish[item].wait()
             finish_order.append(item)
+            finished[item].set()
             return item * 10
 
         batch = asyncio.create_task(run_batch([1, 2, 3], work))
+        await all_started.wait()
+
+        for item in (3, 2, 1):
+            allow_finish[item].set()
+            await finished[item].wait()
 
         assert await batch == [10, 20, 30]
         assert finish_order == [3, 2, 1]
 
-    asyncio.run(scenario())
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5))
 
 
 def test_04():
